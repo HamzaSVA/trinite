@@ -1,0 +1,6 @@
+{
+  "env": {
+    "VITE_SUPABASE_URL": "https://dnelignyrfjoftcwmncq.supabase.co",
+    "VITE_SUPABASE_KEY": "sb_publishable_ovTzode-OyUsMemEp4Oz-Q_h9lJy_6c"
+  }
+}
