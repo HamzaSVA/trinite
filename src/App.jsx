@@ -98,6 +98,8 @@ export default function App() {
   const [ressentis, setRessentis] = useState([]);
   const [profil, setProfil] = useState({ xp_total: 0, intention: null });
   const [repas, setRepas] = useState([]);
+  const [objectifs, setObjectifs] = useState([]);
+  const [objSaisies, setObjSaisies] = useState({});
   const [notes, setNotes] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState(null);
@@ -132,19 +134,21 @@ export default function App() {
 
   const charger = async () => {
     try {
-      const [q, r, p, rep, n] = await Promise.all([
+      const [q, r, p, rep, n, o] = await Promise.all([
         supabase.from("quetes").select("*").order("created_at"),
         supabase.from("ressentis").select("*").order("created_at"),
         supabase.from("profil").select("*").eq("id", 1).single(),
         supabase.from("repas").select("*").order("created_at"),
         supabase.from("notes").select("*").order("created_at"),
+        supabase.from("objectifs").select("*").order("created_at"),
       ]);
-      if (q.error || r.error || p.error || rep.error || n.error) throw q.error || r.error || p.error || rep.error || n.error;
+      if (q.error || r.error || p.error || rep.error || n.error || o.error) throw q.error || r.error || p.error || rep.error || n.error || o.error;
       setQuetes(q.data);
       setRessentis(r.data);
       setProfil(p.data);
       setRepas(rep.data);
       setNotes(n.data);
+      setObjectifs(o.data);
       setErreur(null);
     } catch (e) {
       console.error(e);
@@ -214,6 +218,16 @@ export default function App() {
     if (!t) return;
     setProfil((prev) => ({ ...prev, intention: t }));
     await supabase.from("profil").update({ intention: t, updated_at: new Date().toISOString() }).eq("id", 1);
+  };
+
+  const majObjectif = async (obj) => {
+    const brut = (objSaisies[obj.id] ?? "").toString().replace(",", ".").trim();
+    const val = parseFloat(brut);
+    if (isNaN(val)) return;
+    setObjectifs((prev) => prev.map((o) => (o.id === obj.id ? { ...o, actuel: val } : o)));
+    setObjSaisies((prev) => ({ ...prev, [obj.id]: "" }));
+    const { error } = await supabase.from("objectifs").update({ actuel: val }).eq("id", obj.id);
+    if (error) charger();
   };
 
   // ── ORACLE
@@ -407,6 +421,57 @@ export default function App() {
         {vue === "sanctuaire" && (
           <>
             <TriangleVolonte progres={progres} />
+
+            {/* Objectifs de fin d'année */}
+            {objectifs.length > 0 && (
+              <div style={{ margin: "14px 0 10px", padding: "14px 16px", border: "1px solid rgba(232,184,75,0.35)", borderRadius: 14, background: "rgba(232,184,75,0.04)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
+                  <div style={{ fontFamily: "Cinzel, serif", fontSize: 15, letterSpacing: "0.15em" }}>DÉCEMBRE 2026</div>
+                  <div style={{ fontSize: 11, opacity: 0.55 }}>
+                    J-{Math.max(0, Math.ceil((new Date("2026-12-31") - new Date()) / 86400000))}
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {objectifs.map((o) => {
+                    const denom = Number(o.cible) - Number(o.depart);
+                    const pct = denom === 0 ? 100 : Math.max(0, Math.min(100, ((Number(o.actuel) - Number(o.depart)) / denom) * 100));
+                    const couleur = PILIERS[o.pilier]?.color || "#EDE8DC";
+                    return (
+                      <div key={o.id}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
+                          <span style={{ fontWeight: 300 }}>
+                            <span style={{ color: couleur, letterSpacing: "0.1em", fontSize: 10 }}>{(PILIERS[o.pilier]?.label || "").toUpperCase()}</span>
+                            {"  "}{o.titre}
+                          </span>
+                          <span style={{ fontWeight: 600 }}>{Number(o.actuel)} <span style={{ opacity: 0.5, fontWeight: 300 }}>/ {Number(o.cible)} {o.unite}</span></span>
+                        </div>
+                        <div style={{ height: 6, borderRadius: 3, background: "rgba(237,232,220,0.1)", marginBottom: 6 }}>
+                          <div style={{ height: "100%", width: `${pct}%`, borderRadius: 3, background: couleur, transition: "width 0.5s ease" }} />
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <input
+                            value={objSaisies[o.id] ?? ""}
+                            onChange={(e) => setObjSaisies((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                            onKeyDown={(e) => e.key === "Enter" && majObjectif(o)}
+                            placeholder={`Nouvelle valeur (${o.unite})`}
+                            inputMode="decimal"
+                            style={{
+                              flex: 1, padding: "7px 10px", borderRadius: 8, fontSize: 12,
+                              border: "1px solid rgba(237,232,220,0.15)", background: "rgba(14,11,26,0.6)",
+                              color: "#EDE8DC", fontFamily: "inherit",
+                            }}
+                          />
+                          <button onClick={() => majObjectif(o)} style={{
+                            padding: "0 14px", borderRadius: 8, fontSize: 12, fontFamily: "inherit",
+                            border: `1px solid ${couleur}`, background: "transparent", color: couleur,
+                          }}>MAJ</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "14px 0 10px", padding: "14px 16px", border: "1px solid rgba(237,232,220,0.14)", borderRadius: 14, background: "rgba(237,232,220,0.03)" }}>
               <div>
